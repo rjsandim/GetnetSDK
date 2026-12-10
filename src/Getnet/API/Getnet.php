@@ -393,6 +393,141 @@ class Getnet
         return new PaymentInfoResponse($response);
     }
 
+    /**
+     * Gera o token do 3DS, que a biblioteca getnet_3DS.js usa para coletar os dados do dispositivo.
+     *
+     * @param array $params Corpo da chamada, com os nomes da API (snake_case)
+     * @return array Resposta da API
+     * @throws \Getnet\API\Exception\GetnetException quando a chamada falha
+     */
+    public function threeDsToken(array $params)
+    {
+        return $this->postThreeDs("/v1/3ds/tokens", $params);
+    }
+
+    /**
+     * Envia os dados da compra e do cartão para autenticação 3DS; a resposta diz se há desafio.
+     *
+     * @param array $params Corpo da chamada, com os nomes da API (snake_case)
+     * @return array Resposta da API
+     * @throws \Getnet\API\Exception\GetnetException quando a chamada falha
+     */
+    public function threeDsAuthentication(array $params)
+    {
+        return $this->postThreeDs("/v1/3ds/authentications", $params);
+    }
+
+    /**
+     * Consulta o resultado da autenticação 3DS depois do desafio do emissor.
+     *
+     * @param array $params Corpo da chamada, com os nomes da API (snake_case)
+     * @return array Resposta da API
+     * @throws \Getnet\API\Exception\GetnetException quando a chamada falha
+     */
+    public function threeDsAuthenticationResult(array $params)
+    {
+        return $this->postThreeDs("/v1/3ds/authentications/results", $params);
+    }
+
+    /**
+     * Autoriza um pagamento já autenticado pelo 3DS (POST /v1/payments/authenticated).
+     *
+     * O corpo vai como array, com os nomes da API: além dos dados do pagamento (order_id, amount,
+     * currency, transaction_type, number_installments, payment_method, card...), leva o resultado
+     * da autenticação: eci, ucaf, xid, tdsdsxid e tdsver.
+     *
+     * @param array $params Corpo da chamada, com os nomes da API (snake_case)
+     * @return BaseResponse|AuthorizeResponse
+     */
+    public function authorizeAuthenticated(array $params)
+    {
+        return $this->postAuthenticatedPayment("/v1/payments/authenticated", $params);
+    }
+
+    /**
+     * Confirma (captura) um pagamento autenticado pelo 3DS que foi autorizado com captura tardia.
+     *
+     * @param string $payment_id
+     * @param int|string $amount Valor a capturar, em centavos
+     * @param string $payment_method CREDIT ou DEBIT
+     * @return BaseResponse|AuthorizeResponse
+     */
+    public function authorizeAuthenticatedConfirm($payment_id, $amount, $payment_method)
+    {
+        $bodyParams = array(
+            'payment_method' => $payment_method,
+            'amount' => $amount
+        );
+        $url_path = "/v1/payments/authenticated/" . rawurlencode($payment_id) . "/confirm";
+
+        return $this->postAuthenticatedPayment($url_path, $bodyParams);
+    }
+
+    /**
+     * Cancela um pagamento autenticado pelo 3DS.
+     *
+     * @param string $payment_id
+     * @param string $payment_method CREDIT ou DEBIT
+     * @return BaseResponse|AuthorizeResponse
+     */
+    public function authorizeAuthenticatedCancel($payment_id, $payment_method)
+    {
+        $bodyParams = array(
+            'payment_method' => $payment_method
+        );
+        $url_path = "/v1/payments/authenticated/" . rawurlencode($payment_id) . "/cancel";
+
+        return $this->postAuthenticatedPayment($url_path, $bodyParams);
+    }
+
+    /**
+     * Como nos demais métodos de autorização, a falha vira resposta com status ERROR.
+     *
+     * @param string $url_path
+     * @param array $params
+     * @return BaseResponse|AuthorizeResponse
+     */
+    private function postAuthenticatedPayment($url_path, array $params)
+    {
+        try {
+            if ($this->debug) {
+                print json_encode($params);
+            }
+
+            $request = $this->generateRequest($this);
+            $response = $request->post($this, $url_path, $params);
+
+            $authresponse = new AuthorizeResponse();
+            $authresponse->mapperJson($response);
+
+            return $authresponse;
+        } catch (\Exception $e) {
+            return $this->generateErrorResponse($e);
+        }
+    }
+
+    /**
+     * Como no getPayment, a falha não vira resposta com status ERROR: quem chama precisa
+     * distinguir "a Getnet respondeu" de "não consegui falar com a Getnet". Resposta que
+     * não é um objeto JSON também conta como falha.
+     *
+     * @param string $url_path
+     * @param array $params
+     * @return array
+     * @throws \Getnet\API\Exception\GetnetException
+     */
+    private function postThreeDs($url_path, array $params)
+    {
+        $request = $this->generateRequest($this);
+        $response = $request->post($this, $url_path, $params);
+
+        if (! is_array($response)) {
+            throw new \Getnet\API\Exception\GetnetException("Invalid response from 3DS API", 100);
+        }
+
+        return $response;
+    }
+
     protected function generateRequest(Getnet $credentials): Request
     {
         return new Request($credentials);

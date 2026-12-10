@@ -164,6 +164,28 @@ $payment->getStatus();
 $payment->getOrderId();
 ```
 
+#### AUTENTICAÇÃO 3DS
+```php
+// Autenticação da API
+$getnet = new Getnet($client_id, $client_secret, $environment, $keySession);
+$getnet->setSellerId($seller_id);
+
+// As três chamadas que o back-end repassa para a biblioteca getnet_3DS.js.
+// O corpo vai como array com os nomes da API (snake_case) e a resposta volta como array.
+// Lançam GetnetException se a chamada falhar.
+$token = $getnet->threeDsToken($params);
+$authentication = $getnet->threeDsAuthentication($params);
+$result = $getnet->threeDsAuthenticationResult($params);
+
+// Autoriza o pagamento já autenticado, com eci, ucaf, xid, tdsdsxid e tdsver no corpo
+$response = $getnet->authorizeAuthenticated($params);
+$response->getStatus();
+
+// Captura tardia e cancelamento do pagamento autenticado
+$getnet->authorizeAuthenticatedConfirm("[PAYMENT_ID]", [AMOUNT], "CREDIT");
+$getnet->authorizeAuthenticatedCancel("[PAYMENT_ID]", "CREDIT");
+```
+
 #### PAGAMENTO VIA PIX
 ```php
 // Autenticação da API
@@ -306,6 +328,19 @@ $response->getStatus();
 |SANDBOX|Sandbox - para desenvolvedores |
 |HOMOLOG|Homologação - para lojistas e devs |
 |PRODUCTION|Produção - somente lojistas |
+|CUSTOM|URL base informada - para servidor de simulação em desenvolvimento e teste |
+
+#### URL base informada e tempo limite
+
+```php
+// Aponta o SDK para um servidor de simulação
+$environment = Environment::custom('https://endereco-do-servidor');
+
+// Tempo limite em segundos (o padrão dos dois é 60)
+$environment->setTimeout(10)->setConnectTimeout(5);
+
+$getnet = new Getnet($client_id, $client_secret, $environment);
+```
 
 ### Meios de Pagamento
 |Modalidade|Descrição|

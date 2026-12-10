@@ -119,10 +119,12 @@ class Request
     {
         $curl = curl_init($this->getFullUrl($url_path));
 
+        $environment = $credentials->getEnvironment();
+
         $defaultCurlOptions = array(
-            CURLOPT_CONNECTTIMEOUT => 60,
+            CURLOPT_CONNECTTIMEOUT => $environment->getConnectTimeout(),
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 60,
+            CURLOPT_TIMEOUT => $environment->getTimeout(),
             CURLOPT_HTTPHEADER => array(
                 'Content-Type: application/json; charset=utf-8'
             ),
